@@ -278,6 +278,15 @@ module Expr = struct
     | _ -> false
   ;;
 
+    let rec has_pmark expr =
+    match expr.def with
+    | Pmark _ -> true
+    | Cst _ | Eps | Mark _ | Erase _ | Before _ | After _ -> false
+    | Alt l -> List.exists ~f:has_pmark l
+    | Seq (_, x, y) -> has_pmark x || has_pmark y
+    | Rep (_, _, x) -> has_pmark x
+  ;;
+
   let rec rename ids x =
     match x.def with
     | Cst _ | Eps | Mark _ | Pmark _ | Erase _ | Before _ | After _ -> mk ids x.def
@@ -641,6 +650,8 @@ module State = struct
       st
   ;;
 
+    let strip t = { t with status = None }
+
   let status m s =
     match s.status with
     | Some s -> s
@@ -676,6 +687,13 @@ module Working_area = struct
   ;;
 
   let index_count w = Atomic.get w.index_count
+
+    let ensure_index_count w n =
+        if n > Atomic.get w.index_count
+    then (
+      w.ids <- Bit_vector.create_zero n;
+      Atomic.set w.index_count n)
+  ;;
 
   let mark_used_indices tbl =
     Desc.iter_marks ~f:(fun marks ->

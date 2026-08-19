@@ -833,3 +833,139 @@ let compile r =
   let open Ast.Export in
   compile_1 (if Ast.anchored r then group r else seq [ shortest (rep any); group r ])
 ;;
+
+module Program = struct
+    type frozen_state =
+    { fs_state : Automata.State.t 
+    ; fs_trans : int iarray
+    }
+
+  type frozen_dfa =
+    { fd_states : frozen_state iarray
+    ; fd_initial : (Category.t * int) list
+    ; fd_index_count : int
+    }
+
+  type t =
+    { initial : Automata.expr
+    ; colors : Color_map.Table.t
+    ; color_repr : Color_map.Repr.t
+    ; ncolor : int
+    ; lnl : Cset.c
+    ; group_names : (string * int) list
+    ; group_count : int
+    ; frozen : frozen_dfa option
+    }
+
+  let color_of_int c = Cset.of_int c
+
+    let warm (re : re) ~budget =
+    let seed_cats =
+      let tbl = Hashtbl.create 16 in
+      List.iter
+        ~f:(fun cat -> Hashtbl.replace tbl (Category.to_int cat) cat)
+        (Category.(search_boundary ++ inexistant)
+         :: List.init ~len:re.ncolor ~f:(fun c ->
+           Category.(search_boundary ++ category re ~color:(color_of_int c))));
+      Hashtbl.fold (fun _ cat acc -> cat :: acc) tbl []
+    in
+    let seeds = List.map ~f:(fun cat -> cat, find_initial_state re cat) seed_cats in
+    let index : int Automata.State.Table.t = Automata.State.Table.create 97 in
+    let order = ref [] in
+    let count = ref 0 in
+    let queue = Queue.create () in
+    let visit st =
+      let desc = (State.get_info st).desc in
+      if (not (Automata.State.Table.mem index desc)) && !count < budget
+      then (
+        Automata.State.Table.add index desc !count;
+        incr count;
+        order := st :: !order;
+        Queue.add st queue)
+    in
+    List.iter ~f:(fun (_, st) -> visit st) seeds;
+    while not (Queue.is_empty queue) do
+      let st = Queue.pop queue in
+      let info = State.get_info st in
+      if not (Idx.is_break info.idx)
+      then
+        for c = 0 to re.ncolor - 1 do
+          let color = color_of_int c in
+          if State.is_unknown_transition st ~color
+          then (
+            let desc' = delta re (category re ~color) ~color info in
+            State.set_transition st ~color (find_state re desc'));
+          visit (State.follow_transition st ~color)
+        done
+    done;
+    let states = Array.of_list (List.rev !order) in
+    let frozen_index st =
+      match Automata.State.Table.find_opt index (State.get_info st).desc with
+      | Some i -> i
+      | None -> -1
+    in
+    let fd_states =
+      Iarray.init (Array.length states) (fun i ->
+        let st = states.(i) in
+        let info = State.get_info st in
+        if Idx.is_break info.idx
+        then { fs_state = Automata.State.strip info.desc; fs_trans = Iarray.init 0 (fun _ -> 0) }
+        else
+          { fs_state = Automata.State.strip info.desc
+          ; fs_trans =
+              Iarray.init re.ncolor (fun c ->
+                let color = color_of_int c in
+                if State.is_unknown_transition st ~color
+                then -1
+                else frozen_index (State.follow_transition st ~color))
+          })
+    in
+    let fd_initial =
+      List.filter_map
+        ~f:(fun (cat, st) ->
+          match frozen_index st with
+          | -1 -> None
+          | i -> Some (cat, i))
+        seeds
+    in
+    { fd_states; fd_initial; fd_index_count = Automata.Working_area.index_count re.tbl }
+  ;;
+
+  let thaw_into (re : re) fd =
+    Automata.Working_area.ensure_index_count re.tbl fd.fd_index_count;
+    let n = Iarray.length fd.fd_states in
+    let states =
+      Array.init n (fun i ->
+                find_state re (Automata.State.strip (Iarray.get fd.fd_states i).fs_state))
+    in
+    for i = 0 to n - 1 do
+      let fs = Iarray.get fd.fd_states i in
+      Iarray.iteri
+        (fun c j -> if j >= 0 then State.set_transition states.(i) ~color:(color_of_int c) states.(j))
+        fs.fs_trans
+    done;
+    re.initial_states <- List.map ~f:(fun (cat, i) -> cat, states.(i)) fd.fd_initial
+  ;;
+
+  let of_re ?warm:(budget = 0) (re : re) =
+    if Automata.has_pmark re.initial
+    then invalid_arg "Re.Program.of_re: regexes carrying Pmark tokens cannot be frozen";
+    { initial = re.initial
+    ; colors = re.colors
+    ; color_repr = re.color_repr
+    ; ncolor = re.ncolor
+    ; lnl = re.lnl
+    ; group_names = re.group_names
+    ; group_count = re.group_count
+    ; frozen = (if budget > 0 then Some (warm re ~budget) else None)
+    }
+  ;;
+
+  let to_re { initial; colors; color_repr; ncolor; lnl; group_names; group_count; frozen } =
+    let re = mk_re ~initial ~colors ~color_repr ~ncolor ~lnl ~group_names ~group_count in
+    (match frozen with
+     | None -> ()
+     | Some fd -> thaw_into re fd);
+    re
+  ;;
+end
