@@ -1,0 +1,10 @@
+; The staged layer: statically-known regexes are compiled at
+; generation time and lifted as frozen programs (Re.Program), with
+; runtime artifacts rebuilt at module initialization.  re serves both
+; levels: ordinary import for the runtime API in quotes, shifted
+; import for compilation at level -1.
+(library
+ (name re_staged)
+ (public_name re.staged)
+ (libraries re)
+ (static_libraries re))

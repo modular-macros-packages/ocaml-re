@@ -57,3 +57,13 @@ val compile : Ast.t -> re
 val group_count : re -> int
 val group_names : re -> (string * int) list
 val pp_re : re Fmt.t
+
+(** The frozen-program representation: a compiled regex minus its
+    runtime artifacts, as pure immutable data.  Unstable; exists for
+    the staged layer (compile-time lifting of compiled regexes). *)
+module Program : sig
+  type t
+
+  val of_re : ?warm:int -> re -> t
+  val to_re : t -> re
+end
