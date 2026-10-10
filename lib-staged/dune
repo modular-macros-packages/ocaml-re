@@ -1,0 +1,14 @@
+; The staged layer: statically-known regexes are compiled at
+; generation time and lifted as frozen programs (Re.Program), with
+; runtime artifacts rebuilt at module initialization, or compiled to
+; code (execp_code: Letrec state functions with Charmatch byte
+; dispatch over the DFA that Re.Program.Dfa explores).  re and
+; charset serve both levels: ordinary import for the runtime API in
+; quotes, shifted import for compilation and charset construction at
+; level -1.  charmatch and letrec contribute generators through the
+; ordinary import.
+(library
+ (name re_staged)
+ (public_name re.staged)
+ (libraries re charset charmatch letrec)
+ (static_libraries re charset))

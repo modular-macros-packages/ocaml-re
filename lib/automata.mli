@@ -57,6 +57,7 @@ end
 type expr
 
 val is_eps : expr -> bool
+val has_pmark : expr -> bool
 val pp : expr Fmt.t
 
 module Ids : sig
@@ -104,6 +105,7 @@ module State : sig
   val idx : t -> Idx.t
   val status_no_mutex : t -> Status.t
   val status : Mutex.t -> t -> Status.t
+  val strip : t -> t
   val to_dyn : t -> Dyn.t
 
   module Table : Hashtbl.S with type key = t
@@ -118,6 +120,7 @@ module Working_area : sig
 
   val create : unit -> t
   val index_count : t -> int
+  val ensure_index_count : t -> int -> unit
 end
 
 val delta : Working_area.t -> Category.t -> Cset.c -> State.t -> State.t
