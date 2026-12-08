@@ -1,0 +1,27 @@
+(executable
+ (name bench)
+ (modules bench)
+ (libraries unix re re.staged)
+ (static_libraries re))
+
+(executable
+ (name test_staged)
+ (modules test_staged)
+ (libraries re re.staged)
+ (static_libraries re))
+
+(executable
+ (name test_code)
+ (modules test_code)
+ (libraries re re.staged)
+ (static_libraries re))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./test_staged.exe)))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./test_code.exe)))

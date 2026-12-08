@@ -1,4 +1,5 @@
-(lang dune 3.15)
+(lang dune 3.24)
+(using macocaml 0.1)
 
 (name re)
 
@@ -22,6 +23,12 @@
  (synopsis "RE is a regular expression library for OCaml")
  (depends
   (ocaml (>= 4.12.0))
+  ; for the re.staged sub-library's compile-to-code path only
+  ; (Re_staged.execp_code): the DFA states are Letrec functions,
+  ; the byte dispatch is Charmatch's, over Charset classes
+  charmatch
+  letrec
+  charset
   (ppx_expect :with-test)
   (ounit2 :with-test)
   (js_of_ocaml :with-test))
